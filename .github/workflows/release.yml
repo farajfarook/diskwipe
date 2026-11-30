@@ -83,9 +83,11 @@ jobs:
           Copy-Item $exe dist/diskwipe.exe
           Remove-Item -Recurse $stage
           Push-Location dist
-          Get-ChildItem -File | ForEach-Object {
+          # LF line endings so `sha256sum -c SHA256SUMS.txt` works on Linux/macOS/Git Bash too.
+          $sums = Get-ChildItem -File | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower(), $_.Name
-          } | Set-Content -Encoding ascii SHA256SUMS.txt
+          }
+          [IO.File]::WriteAllText("$PWD/SHA256SUMS.txt", (($sums -join "`n") + "`n"))
           Pop-Location
           Get-Content dist/SHA256SUMS.txt
           "exe_size=$([math]::Round((Get-Item dist/diskwipe.exe).Length / 1MB, 2))" >> $env:GITHUB_OUTPUT

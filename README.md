@@ -19,7 +19,8 @@ disk), adds a firmware-level **sanitize** for SSDs, and puts strict safety rails
 
 Get **`diskwipe.exe`** from the [latest release](https://github.com/farajfarook/diskwipe/releases/latest).
 It is a single ~1 MB file with no installer and no runtime to install. Every push to `main` is built and published as a release by
-GitHub Actions; each release lists its changes and SHA-256 checksums.
+GitHub Actions; each release lists its changes and SHA-256 checksums
+(`sha256sum -c SHA256SUMS.txt`, or `Get-FileHash diskwipe.exe` in PowerShell).
 
 Requirements: Windows 10 or 11 (x64). Inspecting disks works as a normal user; wiping needs **administrator** rights.
 
