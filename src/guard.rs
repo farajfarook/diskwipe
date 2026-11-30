@@ -78,6 +78,24 @@ pub fn require_admin() -> Result<()> {
     Ok(())
 }
 
+pub fn serial_matches(info: &DiskInfo, typed: &str) -> bool {
+    !info.serial.trim().is_empty() && typed.trim().eq_ignore_ascii_case(info.serial.trim())
+}
+
+/// Final gate used by BOTH the CLI and the GUI right before anything destructive runs:
+/// re-assesses the disk, requires admin, and requires the typed serial to match.
+pub fn check_destructive(info: &DiskInfo, ov: &Overrides, typed_serial: &str) -> Result<()> {
+    let f = assess(info, ov);
+    if let Some(r) = f.refusals.first() {
+        bail!("refused: {r}");
+    }
+    require_admin()?;
+    if !serial_matches(info, typed_serial) {
+        bail!("serial confirmation does not match");
+    }
+    Ok(())
+}
+
 /// The serial has to be typed back exactly (case-insensitive, surrounding spaces ignored).
 pub fn confirm_serial(info: &DiskInfo, given: Option<&str>) -> Result<()> {
     let want = info.serial.trim();

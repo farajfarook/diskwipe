@@ -234,11 +234,21 @@ unsafe extern "system" {
         ret: *mut u32,
     ) -> BOOL;
     pub fn GetSystemWindowsDirectoryW(buf: *mut u16, len: u32) -> u32;
+    pub fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+    pub fn FreeConsole() -> BOOL;
 }
 
 #[link(name = "shell32")]
 unsafe extern "system" {
     pub fn IsUserAnAdmin() -> BOOL;
+    pub fn ShellExecuteW(
+        hwnd: *mut c_void,
+        op: *const u16,
+        file: *const u16,
+        params: *const u16,
+        dir: *const u16,
+        show: i32,
+    ) -> isize;
 }
 
 pub fn wide(s: &str) -> Vec<u16> {

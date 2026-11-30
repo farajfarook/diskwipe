@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a safety/security issue privately
+    url: https://github.com/farajfarook/diskwipe/security/advisories/new
+    about: diskwipe wrote to a disk it should have refused, or outside the planned range

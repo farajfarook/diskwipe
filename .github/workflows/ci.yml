@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main] # main is built (and released) by release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: fmt · clippy · test · build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust toolchain
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add clippy rustfmt
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --release --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --release --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Smoke test (no disk access)
+        shell: pwsh
+        run: |
+          ./target/release/diskwipe.exe --version
+          ./target/release/diskwipe.exe --help
+          $img = "$env:RUNNER_TEMP\smoke.img"
+          $buf = New-Object byte[] (16MB); (New-Object Random 1).NextBytes($buf)
+          [IO.File]::WriteAllBytes($img, $buf)
+          ./target/release/diskwipe.exe wipe-file $img --verify
+          if ($LASTEXITCODE -ne 0) { throw "wipe-file failed" }
+          $out = [IO.File]::ReadAllBytes($img)
+          if (($out | Where-Object { $_ -ne 0 } | Measure-Object).Count -ne 0) { throw "image not zeroed" }
+          "wipe-file OK: 16 MiB image fully zeroed and verified"
+
+      - name: Upload exe
+        uses: actions/upload-artifact@v7
+        with:
+          name: diskwipe-${{ github.sha }}
+          path: target/release/diskwipe.exe
+          retention-days: 7

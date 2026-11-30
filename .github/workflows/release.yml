@@ -1,0 +1,117 @@
+name: Release
+
+# Every push to main is checked, built and published as a GitHub release
+#   tag:  v<Cargo version>-build.<run number>     e.g. v0.1.0-build.12
+#   assets: diskwipe.exe, diskwipe-<tag>-windows-x64.zip, SHA256SUMS.txt
+# Bump `version` in Cargo.toml to start a new version line.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/dependabot.yml"
+      - "LICENSE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build and release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history + tags for the changelog
+
+      - name: Rust toolchain
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add clippy rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Version
+        id: v
+        shell: pwsh
+        run: |
+          $ver = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          $tag = "v$ver-build.${{ github.run_number }}"
+          "version=$ver"  >> $env:GITHUB_OUTPUT
+          "tag=$tag"      >> $env:GITHUB_OUTPUT
+          "Releasing $tag"
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --release --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --release --locked
+
+      - name: Build
+        env:
+          DISKWIPE_BUILD: ${{ github.run_number }}
+        run: cargo build --release --locked
+
+      - name: Package
+        id: pkg
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.v.outputs.tag }}"
+          $exe = "target/release/diskwipe.exe"
+          $reported = (& $exe --version).Trim()
+          if ($reported -ne "diskwipe $($tag.TrimStart('v'))") { throw "exe reports '$reported', expected $tag" }
+          New-Item -ItemType Directory dist | Out-Null
+          $stage = "dist/diskwipe-$tag-windows-x64"
+          New-Item -ItemType Directory $stage | Out-Null
+          Copy-Item $exe, README.md, LICENSE, CHANGELOG.md $stage
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/diskwipe-$tag-windows-x64.zip"
+          Copy-Item $exe dist/diskwipe.exe
+          Remove-Item -Recurse $stage
+          Push-Location dist
+          Get-ChildItem -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding ascii SHA256SUMS.txt
+          Pop-Location
+          Get-Content dist/SHA256SUMS.txt
+          "exe_size=$([math]::Round((Get-Item dist/diskwipe.exe).Length / 1MB, 2))" >> $env:GITHUB_OUTPUT
+
+      - name: Release notes
+        shell: pwsh
+        run: >-
+          ./.github/scripts/release-notes.ps1
+          -Tag "${{ steps.v.outputs.tag }}"
+          -Repo "${{ github.repository }}"
+          -RunNumber "${{ github.run_number }}"
+          -RunId "${{ github.run_id }}"
+          -Sha "${{ github.sha }}"
+          -ExeSizeMb "${{ steps.pkg.outputs.exe_size }}"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.v.outputs.tag }}"
+          gh release create $tag `
+            dist/diskwipe.exe `
+            "dist/diskwipe-$tag-windows-x64.zip" `
+            dist/SHA256SUMS.txt `
+            --target "${{ github.sha }}" `
+            --title "diskwipe $tag" `
+            --notes-file notes.md `
+            --latest

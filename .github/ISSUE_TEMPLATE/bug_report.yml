@@ -1,0 +1,43 @@
+name: Bug report
+description: Something did not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If diskwipe wrote to a disk it should have refused, please report it privately instead:
+        https://github.com/farajfarook/diskwipe/security/advisories/new
+  - type: input
+    id: version
+    attributes:
+      label: diskwipe version
+      description: Output of `diskwipe --version`
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: frontend
+    attributes:
+      label: Window or command line?
+      options: [Window, Command line, Both]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the exact command or the steps in the window.
+    validations:
+      required: true
+  - type: textarea
+    id: info
+    attributes:
+      label: "`diskwipe info <n>` output"
+      description: You can mask the serial number.
+      render: text
